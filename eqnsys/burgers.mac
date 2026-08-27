@@ -1,0 +1,55 @@
+kill(all)$
+/* This requires the Clifford algebra package in your Maxima load path */
+/* GitHUb: https://github.com/dprodanov/clifford */
+load("clifford")$
+load("cliffordan")$
+
+clifford(ee,3)$
+declare([x, y, z], scalar)$
+ct_coords : [x, y, z]$
+xpos : x*ee[1] + y*ee[2] + z*ee[3]$
+
+curl(A) := -grpart( mvectdiff(A,xpos), 2 ) | %iv$
+div(A) := grpart( mvectdiff(A,xpos), 0 )$
+cross(A,B) := -(A & B) | %iv$
+
+depends([f], [x,y,z])$
+declare([f], scalar)$
+
+
+/* Construct Burger equations in quasilinear form */
+dt_f : mvectdiff(f*f/2, xpos)$
+
+/* Split into components and put into a list */
+dt_All : [dt_f | ee[1] ]$
+
+meqn : length(dt_All)$
+
+calcev(dir) := block([diff_list,v:ct_coords[dir], Atm, vals, vects, Evs, Rev, Rev_fj, Lev_fj],
+  
+  diff_list : [ diff(f,x) ],
+
+  Atm : coefmatrix(dt_All, diff_list),
+  [vals, vects] : eigenvectors(Atm),
+  
+  Evs : (Evs : [], for i from 1 thru length(vals[1])
+        do (for j from 1 thru vals[2][i]
+	  do (Evs : append(Evs, [vals[1][i]]))), Evs),
+
+  Rev : (Rev : matrix([]), for i from 1 thru length (vals[1]) 
+        do (for j from 1 thru vals[2][i] 
+          do ( (Rev : addcol(Rev, transpose(matrix(vects[i][j])))))), Rev),
+
+  Evs : letsimp( expand(Evs) ),
+  Rev : letsimp( Rev ),
+  Lev : invert(Rev),
+
+  return ([Evs, Rev, Lev])
+  )$
+
+res : calcev(1)$
+res[2] : matrix([1])$
+res[3] : matrix([1])$
+
+/* Fluxes for conserved variables */
+F[d] := [ f*f/2 ]$

@@ -1,0 +1,75 @@
+kill(all)$
+/* This requires the Clifford algebra package in your Maxima load path */
+/* GitHUb: https://github.com/dprodanov/clifford */
+load("clifford")$
+load("cliffordan")$
+
+clifford(ee,2)$
+declare([x, y], scalar)$
+ct_coords : [x, y]$
+xpos : x*ee[1] + y*ee[2]$
+
+div(A) := grpart( mvectdiff(A,xpos), 0 )$
+
+depends([uu], [x,y])$
+depends([h], [x,y])$
+declare([g], scalar)$
+
+u : cvect(uu)$
+
+/* Construct shallow water equations in quasilinear form */
+dt_rho : grpart(mvectdiff(h*u, xpos), 0)$
+dt_u : cliffsimpall( cdirdiff(u, u, xpos) + g*mvectdiff(h,xpos) )$
+
+/* Split into components and put into a list */
+dt_All : [dt_rho, dt_u | ee[1], dt_u | ee[2] ]$
+
+meqn : length(dt_All)$
+
+let(u|u, u2)$
+
+/* Transform from primitive to conserved variables */
+phi_v : [h, h*(u|ee[1]), h*(u|ee[2])]$
+primvec : [h, u|ee[1], u|ee[2] ]$
+phi_prime_ij [i,j] := diff(phi_v[i], primvec[j])$
+phi_prime : genmatrix(phi_prime_ij, meqn, meqn)$
+
+/** Compute inverse transform */
+phi_prime_inv : fullratsimp(invert(phi_prime))$
+
+phi_prime : letsimp(phi_prime)$
+phi_prime_inv : letsimp( factor(phi_prime_inv) )$
+
+calcev(dir) := block([diff_list,v:ct_coords[dir], Atm, vals, vects, Evs, Rev, Rev_fj, Lev_fj],
+  
+  diff_list : [ diff(h,v), diff(uu[1],v), diff(uu[2],v) ],
+
+  Atm : coefmatrix(dt_All, diff_list),
+  [vals, vects] : eigenvectors(Atm),
+  
+  Evs : (Evs : [], for i from 1 thru length(vals[1])
+        do (for j from 1 thru vals[2][i]
+	  do (Evs : append(Evs, [vals[1][i]]))), Evs),
+
+  Rev : (Rev : matrix([]), for i from 1 thru length (vals[1]) 
+        do (for j from 1 thru vals[2][i] 
+          do ( (Rev : addcol(Rev, transpose(matrix(vects[i][j])))))), Rev),
+
+  Evs : letsimp( expand(Evs) ),
+  Rev : letsimp( Rev ),
+  Lev : invert(Rev),
+
+  return ([Evs, Rev, Lev])
+  )$
+
+res : calcev(1)$
+
+/** Right/left eigenvectors of flux Jacobian */
+Rev_fj : phi_prime . res[2]$
+Lev_fj : res[3] . phi_prime_inv$
+
+/* Fluxes for conserved variables */
+flux_rho : h*u$
+flux_mom[i] := h*(ee[i]|u)*u + 1/2*g*h^2*ee[i]$
+
+F[d] := [ flux_rho | ee[d], flux_mom[d] | ee[1], flux_mom[d] | ee[2] ]$
